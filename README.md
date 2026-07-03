@@ -11,11 +11,21 @@ Browser-based converter that transforms JPEG XR (.jxr/.wdp) HDR images into Ultr
 - **HDR metadata preservation**: Generates Ultra HDR JPEG with gainmap for HDR displays
 - **Dark/Light theme**: Follows system preference automatically
 
+## Screenshots
+
+**List view** — detailed metadata with conversion status:
+
+![List view – conversion complete](docs/screenshot-conversion-complete.png)
+
+**Thumbnail view** — grid preview of converted files:
+
+![Thumbnail view](docs/screenshot-thumbnail-view.png)
+
 ## Prerequisites
 
 ### For Development (Frontend only)
 - Node.js >= 18
-- npm or pnpm
+- npm
 
 ### For WASM Build
 - [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html) (emsdk)
@@ -31,6 +41,8 @@ npm install
 ```
 
 ### 2. Build WASM module (required for full functionality)
+
+> **Note:** The WASM build depends on third-party C/C++ libraries (jxrlib, libultrahdr, libjpeg-turbo) located under `reference/JXR2UltraHDR-App/ThirdParty/`. These are managed as Git submodules in the original development environment. Before building, ensure the `reference/` directory and its submodules are present in your local clone.
 
 **Linux/macOS:**
 ```bash
@@ -98,4 +110,9 @@ Requires a modern browser with Web Worker and WebAssembly support:
 
 ## License
 
-See individual library licenses in ThirdParty/.
+This project is licensed under the [MIT License](LICENSE).
+
+This project uses the following third-party libraries, each with its own license:
+- **jxrlib** — JPEG XR reference implementation (Microsoft Open Source License)
+- **libultrahdr** — Ultra HDR JPEG encoding library (Apache License 2.0)
+- **libjpeg-turbo** — JPEG codec (BSD-style license)

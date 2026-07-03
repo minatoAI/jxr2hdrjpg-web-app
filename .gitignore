@@ -28,8 +28,9 @@ cmake-installer.msi
 # WASM build artifacts
 wasm/build/
 
-# Screenshots (verification & documentation)
+# Screenshots (verification & testing, not for documentation)
 *.png
+!docs/*.png
 
 # Qoder IDE
 .qoder/
