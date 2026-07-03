@@ -19,3 +19,20 @@ Thumbs.db
 # Env
 .env
 .env.local
+
+# Build tools & SDK
+emsdk/
+emsdk.zip
+cmake-installer.msi
+
+# WASM build artifacts
+wasm/build/
+
+# Screenshots (verification & documentation)
+*.png
+
+# Qoder IDE
+.qoder/
+
+# Reference implementation (local reference only)
+reference/
