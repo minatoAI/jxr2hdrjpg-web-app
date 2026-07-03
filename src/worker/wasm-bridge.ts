@@ -35,20 +35,30 @@ export async function initConverter(): Promise<ConverterModule> {
 
   if (!modulePromise) {
     modulePromise = (async () => {
-      // The Emscripten glue code is served from /converter.js (copied to public/)
-      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-      // @ts-ignore — runtime asset served by Vite from public/, no TS module at compile time
-      const converterModule = await import(/* @vite-ignore */ '/converter.js');
-      const createConverter = converterModule.default as (
-        options?: { locateFile?: (path: string) => string }
-      ) => Promise<unknown>;
+      // Fetch the Emscripten glue code from public/ as text,
+      // then import via blob URL to bypass Vite's public-file import restriction.
+      const response = await fetch('/converter.js');
+      if (!response.ok) {
+        throw new Error(`Failed to load converter.js: ${response.status} ${response.statusText}`);
+      }
+      const jsText = await response.text();
+      const blob = new Blob([jsText], { type: 'text/javascript' });
+      const blobUrl = URL.createObjectURL(blob);
+      try {
+        const converterModule = await import(/* @vite-ignore */ blobUrl);
+        const createConverter = converterModule.default as (
+          options?: { locateFile?: (path: string) => string }
+        ) => Promise<unknown>;
 
-      const mod = (await createConverter({
-        locateFile: (path: string) => '/' + path,
-      })) as ConverterModule;
+        const mod = (await createConverter({
+          locateFile: (path: string) => '/' + path,
+        })) as ConverterModule;
 
-      moduleInstance = mod;
-      return mod;
+        moduleInstance = mod;
+        return mod;
+      } finally {
+        URL.revokeObjectURL(blobUrl);
+      }
     })();
   }
 
@@ -62,7 +72,13 @@ export async function initConverter(): Promise<ConverterModule> {
  * The caller is responsible for calling _free().
  */
 function copyToHeap(module: ConverterModule, data: Uint8Array): number {
+  if (module.HEAPU8.length === 0) {
+    throw new Error('WASM module not properly initialised. Please build the WASM module first.');
+  }
   const ptr = module._malloc(data.length);
+  if (ptr === 0) {
+    throw new Error('WASM memory allocation failed (malloc returned null)');
+  }
   module.HEAPU8.set(data, ptr);
   return ptr;
 }

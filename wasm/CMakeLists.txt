@@ -45,7 +45,9 @@ add_library(jxrlib STATIC
     "${JXR_ROOT}/image/sys/strTransform.c"
 )
 
-target_compile_definitions(jxrlib PRIVATE INITGUID)
+target_compile_definitions(jxrlib PRIVATE INITGUID
+    $<$<NOT:$<PLATFORM_ID:Windows>>:__ANSI__>
+    $<$<PLATFORM_ID:Emscripten>:__ANSI__>)
 
 target_include_directories(jxrlib PUBLIC
     "${JXR_ROOT}"
@@ -117,12 +119,17 @@ add_executable(converter
 
 target_link_libraries(converter PRIVATE
     jxrlib
-    uhdr-static
+    uhdr
 )
 
 target_include_directories(converter PRIVATE
     "${WASM_SRC_DIR}"
+    "${UHDR_ROOT}"
 )
+
+# converter also needs INITGUID for DEFINE_GUID in JXRGlue.h
+# (FAR macro not available on Emscripten without INITGUID)
+target_compile_definitions(converter PRIVATE INITGUID)
 
 # ════════════════════════════════════════════════════════════════
 # Emscripten 链接标志
@@ -135,18 +142,21 @@ set(EM_LINK_FLAGS
     -sINITIAL_MEMORY=67108864
     -sSTACK_SIZE=1048576
     -sEXPORTED_FUNCTIONS=['_Converter_ConvertBuffer','_Converter_GetImageInfoFromBuffer','_Converter_FreeBuffer','_Converter_GetLastErrorUTF8','_Converter_Cancel','_malloc','_free']
-    -sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','getValue','setValue','UTF8ToString']
+    -sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','getValue','setValue','UTF8ToString','HEAPU8']
     -sENVIRONMENT=worker
+    -sEXPORT_ES6=1
     -sNO_EXIT_RUNTIME=1
     -sFILESYSTEM=0
     --no-entry
+    -Wl,--allow-multiple-definition
 )
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
     list(APPEND EM_LINK_FLAGS -O3 -flto)
 endif()
 
+string(REPLACE ";" " " EM_LINK_FLAGS_STR "${EM_LINK_FLAGS}")
 set_target_properties(converter PROPERTIES
-    LINK_FLAGS "${EM_LINK_FLAGS}"
+    LINK_FLAGS "${EM_LINK_FLAGS_STR}"
     SUFFIX ".js"
 )

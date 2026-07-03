@@ -1,7 +1,15 @@
-import { useFileStore, formatFileSize, formatResolution } from '@/stores/useFileStore';
+import { useFileStore, formatFileSize, formatResolution, downloadFile, getOutputFilename } from '@/stores/useFileStore';
 import { ContextMenu } from '@/components/ContextMenu';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import type { FileEntry } from '@/types';
+
+const DOWNLOAD_ICON = (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="7 10 12 15 17 10" />
+    <line x1="12" y1="15" x2="12" y2="3" />
+  </svg>
+);
 
 export function FileListView() {
   const entries = useFileStore((s) => s.entries);
@@ -12,6 +20,11 @@ export function FileListView() {
     y: number;
     entryId: string;
   } | null>(null);
+
+  const contextEntry = useMemo(
+    () => entries.find((e) => e.id === contextMenu?.entryId) ?? null,
+    [entries, contextMenu],
+  );
 
   const handleContextMenu = useCallback(
     (e: React.MouseEvent, entryId: string) => {
@@ -28,9 +41,25 @@ export function FileListView() {
     }
   }, [contextMenu, removeFile]);
 
+  const handleDownloadFromMenu = useCallback(() => {
+    if (contextEntry?.status === 'done' && contextEntry.downloadUrl) {
+      downloadFile(contextEntry.downloadUrl, getOutputFilename(contextEntry.fileName));
+      setContextMenu(null);
+    }
+  }, [contextEntry]);
+
   const closeContextMenu = useCallback(() => {
     setContextMenu(null);
   }, []);
+
+  const contextItems = useMemo(() => {
+    const items: { label: string; onClick: () => void }[] = [];
+    if (contextEntry?.status === 'done' && contextEntry.downloadUrl) {
+      items.push({ label: 'Download', onClick: handleDownloadFromMenu });
+    }
+    items.push({ label: 'Remove from queue', onClick: handleRemove });
+    return items;
+  }, [contextEntry, handleDownloadFromMenu, handleRemove]);
 
   return (
     <div className="file-list-view">
@@ -61,9 +90,7 @@ export function FileListView() {
           x={contextMenu.x}
           y={contextMenu.y}
           onClose={closeContextMenu}
-          items={[
-            { label: 'Remove from queue', onClick: handleRemove },
-          ]}
+          items={contextItems}
         />
       )}
     </div>
@@ -79,6 +106,16 @@ function FileListRow({
   onContextMenu: (e: React.MouseEvent, id: string) => void;
 }) {
   const statusDisplay = getStatusDisplay(entry);
+
+  const handleDownload = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (entry.downloadUrl) {
+        downloadFile(entry.downloadUrl, getOutputFilename(entry.fileName));
+      }
+    },
+    [entry.downloadUrl, entry.fileName],
+  );
 
   return (
     <div
@@ -101,7 +138,16 @@ function FileListRow({
       </span>
       <span className="col-colorspace">{entry.colorSpace}</span>
       <span className={`col-status status-${entry.status}`}>
-        {statusDisplay}
+        <span>{statusDisplay}</span>
+        {entry.status === 'done' && entry.downloadUrl && (
+          <button
+            className="btn-download-icon"
+            onClick={handleDownload}
+            title="Download"
+          >
+            {DOWNLOAD_ICON}
+          </button>
+        )}
       </span>
     </div>
   );

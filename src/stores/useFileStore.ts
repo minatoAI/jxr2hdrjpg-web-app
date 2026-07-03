@@ -141,3 +141,31 @@ export function isJxrFile(fileName: string): boolean {
   const ext = getFileExtension(fileName);
   return ext === '.jxr' || ext === '.wdp';
 }
+
+// Download utilities
+
+export function getOutputFilename(originalName: string): string {
+  const lastDot = originalName.lastIndexOf('.');
+  const baseName = lastDot > 0 ? originalName.substring(0, lastDot) : originalName;
+  return baseName + '.jpg';
+}
+
+export function downloadFile(url: string, filename: string): void {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+export function downloadAllFiles(entries: FileEntry[]): void {
+  const doneEntries = entries.filter(
+    (e) => e.status === 'done' && e.downloadUrl,
+  );
+  doneEntries.forEach((entry, index) => {
+    setTimeout(() => {
+      downloadFile(entry.downloadUrl!, getOutputFilename(entry.fileName));
+    }, index * 150);
+  });
+}

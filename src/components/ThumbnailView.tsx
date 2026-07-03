@@ -1,6 +1,6 @@
-import { useFileStore } from '@/stores/useFileStore';
+import { useFileStore, downloadFile, getOutputFilename } from '@/stores/useFileStore';
 import { ContextMenu } from '@/components/ContextMenu';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import type { FileEntry } from '@/types';
 
 const HDR_ICON = (
@@ -25,6 +25,14 @@ const HDR_ICON = (
   </svg>
 );
 
+const DOWNLOAD_ICON = (
+  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="7 10 12 15 17 10" />
+    <line x1="12" y1="15" x2="12" y2="3" />
+  </svg>
+);
+
 export function ThumbnailView() {
   const entries = useFileStore((s) => s.entries);
   const removeFile = useFileStore((s) => s.removeFile);
@@ -34,6 +42,11 @@ export function ThumbnailView() {
     y: number;
     entryId: string;
   } | null>(null);
+
+  const contextEntry = useMemo(
+    () => entries.find((e) => e.id === contextMenu?.entryId) ?? null,
+    [entries, contextMenu],
+  );
 
   const handleContextMenu = useCallback(
     (e: React.MouseEvent, entryId: string) => {
@@ -50,9 +63,25 @@ export function ThumbnailView() {
     }
   }, [contextMenu, removeFile]);
 
+  const handleDownloadFromMenu = useCallback(() => {
+    if (contextEntry?.status === 'done' && contextEntry.downloadUrl) {
+      downloadFile(contextEntry.downloadUrl, getOutputFilename(contextEntry.fileName));
+      setContextMenu(null);
+    }
+  }, [contextEntry]);
+
   const closeContextMenu = useCallback(() => {
     setContextMenu(null);
   }, []);
+
+  const contextItems = useMemo(() => {
+    const items: { label: string; onClick: () => void }[] = [];
+    if (contextEntry?.status === 'done' && contextEntry.downloadUrl) {
+      items.push({ label: 'Download', onClick: handleDownloadFromMenu });
+    }
+    items.push({ label: 'Remove from queue', onClick: handleRemove });
+    return items;
+  }, [contextEntry, handleDownloadFromMenu, handleRemove]);
 
   return (
     <div className="thumbnail-view">
@@ -71,9 +100,7 @@ export function ThumbnailView() {
           x={contextMenu.x}
           y={contextMenu.y}
           onClose={closeContextMenu}
-          items={[
-            { label: 'Remove from queue', onClick: handleRemove },
-          ]}
+          items={contextItems}
         />
       )}
     </div>
@@ -87,6 +114,16 @@ function ThumbnailItem({
   entry: FileEntry;
   onContextMenu: (e: React.MouseEvent, id: string) => void;
 }) {
+  const handleDownload = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (entry.downloadUrl) {
+        downloadFile(entry.downloadUrl, getOutputFilename(entry.fileName));
+      }
+    },
+    [entry.downloadUrl, entry.fileName],
+  );
+
   return (
     <div
       className="thumbnail-item"
@@ -102,6 +139,11 @@ function ThumbnailItem({
           />
         ) : (
           <div className="thumbnail-placeholder">{HDR_ICON}</div>
+        )}
+        {entry.status === 'done' && entry.downloadUrl && (
+          <div className="thumbnail-download-overlay" onClick={handleDownload}>
+            {DOWNLOAD_ICON}
+          </div>
         )}
       </div>
 

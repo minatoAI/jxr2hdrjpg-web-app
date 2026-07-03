@@ -1,4 +1,4 @@
-import { useFileStore } from '@/stores/useFileStore';
+import { useFileStore, downloadAllFiles } from '@/stores/useFileStore';
 import type { ViewMode } from '@/types';
 
 interface ControlBarProps {
@@ -16,6 +16,7 @@ export function ControlBar({ onConvert, onCancel, statusText }: ControlBarProps)
 
   const canConvert = !isConverting && entries.length > 0;
   const canCancel = isConverting;
+  const hasDoneEntries = entries.some((e) => e.status === 'done' && e.downloadUrl);
 
   const handleViewChange = (mode: ViewMode) => {
     setViewMode(mode);
@@ -43,6 +44,13 @@ export function ControlBar({ onConvert, onCancel, statusText }: ControlBarProps)
           onClick={clear}
         >
           Clear
+        </button>
+        <button
+          className="btn btn-secondary"
+          onClick={() => downloadAllFiles(entries)}
+          disabled={!hasDoneEntries}
+        >
+          Download All
         </button>
         <span className="status-text">{statusText}</span>
       </div>
