@@ -104,7 +104,7 @@ body {
 .app-header-title-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
   margin-bottom: 4px;
 }
