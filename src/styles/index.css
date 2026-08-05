@@ -90,6 +90,27 @@ body {
   border-bottom: 1px solid var(--border-color);
 }
 
+/* ── Footer ─────────────────────────────────────────────── */
+
+.app-footer {
+  padding: 10px 24px;
+  text-align: center;
+  border-top: 1px solid var(--border-color);
+  background: var(--header-bg, transparent);
+}
+
+.app-footer a {
+  color: var(--text-secondary, #8a8a8a);
+  font-size: 12px;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.app-footer a:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
 /* ═══════════════════════════════════════════════════════
    Header
    ═══════════════════════════════════════════════════════ */
