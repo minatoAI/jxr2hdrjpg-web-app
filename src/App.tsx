@@ -40,29 +40,33 @@ export function App() {
   // ── Render ───────────────────────────────────────────
   return (
     <div className="app">
-      <Header />
+      <div className="app-content">
+        <Header />
 
-      {initError && (
-        <div className="init-error-banner" role="alert">
-          ⚠ WASM 初始化失败：{initError}。请检查网络后重新添加文件重试。
-        </div>
-      )}
+        {initError && (
+          <div className="init-error-banner" role="alert">
+            ⚠ WASM 初始化失败：{initError}。请检查网络后重新添加文件重试。
+          </div>
+        )}
 
-      <OutputDirBar
-        onAddFolder={() => folderInputRef.current?.click()}
-      />
+        <OutputDirBar
+          onAddFolder={() => folderInputRef.current?.click()}
+        />
 
-      <FileDropZone>
-        {viewMode === 'list' ? <FileListView /> : <ThumbnailView />}
-      </FileDropZone>
+        <FileDropZone>
+          {viewMode === 'list' ? <FileListView /> : <ThumbnailView />}
+        </FileDropZone>
+      </div>
 
-      <ControlBar
-        onConvert={startConversion}
-        onCancel={cancelConversion}
-        statusText={statusText}
-      />
+      <div className="bottom-dock">
+        <ControlBar
+          onConvert={startConversion}
+          onCancel={cancelConversion}
+          statusText={statusText}
+        />
 
-      <ProgressBar value={progressValue} active={isConverting} />
+        <ProgressBar value={progressValue} active={isConverting} />
+      </div>
 
       {/* Hidden file/folder inputs */}
       <input
