@@ -10,6 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(JXR_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../reference/JXR2UltraHDR-App/ThirdParty/JXR2UltraHDR-lib/ThirdParty/jxrlib")
 set(UHDR_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../reference/JXR2UltraHDR-App/ThirdParty/JXR2UltraHDR-lib/ThirdParty/libultrahdr")
 set(PATCH_DIR "${CMAKE_CURRENT_SOURCE_DIR}/patches")
+set(LOCAL_JPEG_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/vendor/libjpeg-turbo")
 
 # ════════════════════════════════════════════════════════════════
 # jxrlib 静态库
@@ -56,6 +57,12 @@ target_include_directories(jxrlib PUBLIC
     "${JXR_ROOT}/image/sys"
 )
 
+if(EMSCRIPTEN)
+    target_compile_options(jxrlib PRIVATE
+        "-include${CMAKE_CURRENT_SOURCE_DIR}/src/common/emscripten_compat.h"
+    )
+endif()
+
 # ════════════════════════════════════════════════════════════════
 # libultrahdr 静态库
 # ════════════════════════════════════════════════════════════════
@@ -64,6 +71,28 @@ set(UHDR_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(UHDR_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(UHDR_BUILD_DEPS ON CACHE BOOL "" FORCE)
 set(UHDR_WRITE_XMP ON CACHE BOOL "" FORCE)
+
+if(EXISTS "${LOCAL_JPEG_ROOT}/CMakeLists.txt")
+    include(ExternalProject)
+    list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+    set(JPEG_LOCAL_ROOT "${LOCAL_JPEG_ROOT}")
+    set(JPEG_LOCAL_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/jpeg_turbo_build")
+    set(UHDR_BUILD_DEPS OFF CACHE BOOL "" FORCE)
+    ExternalProject_Add(jpeg_turbo
+        SOURCE_DIR "${LOCAL_JPEG_ROOT}"
+        BINARY_DIR "${JPEG_LOCAL_BINARY_DIR}"
+        DOWNLOAD_COMMAND ""
+        UPDATE_COMMAND ""
+        PATCH_COMMAND ""
+        CONFIGURE_COMMAND emcmake cmake "${LOCAL_JPEG_ROOT}"
+                          -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
+                          -DENABLE_SHARED=0
+                          -DWITH_SIMD=0
+        BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target jpeg-static
+        BUILD_BYPRODUCTS "${JPEG_LOCAL_BINARY_DIR}/libjpeg.a"
+        INSTALL_COMMAND ""
+    )
+endif()
 
 # Apply patches before building libultrahdr
 set(UHDR_PATCH_COLOR_FLAG "${UHDR_ROOT}/.patched_color_gamut")
@@ -103,6 +132,10 @@ if(NOT EXISTS "${UHDR_PATCH_SEGORDER_FLAG}")
 endif()
 
 add_subdirectory("${UHDR_ROOT}" uhdr_build)
+
+if(TARGET jpeg_turbo AND TARGET core)
+    add_dependencies(core jpeg_turbo)
+endif()
 
 # ════════════════════════════════════════════════════════════════
 # converter — WASM 主目标

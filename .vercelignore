@@ -1,0 +1,10 @@
+node_modules/
+emsdk/
+reference/
+wasm/build/
+wasm/vendor/
+test-data/
+dist/
+.git/
+.vercel/
+*.zip

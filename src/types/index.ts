@@ -65,6 +65,10 @@ export type WorkerInMessage =
 
 export interface WorkerMessageReady {
   type: 'ready';
+  /** Whether WASM initialisation succeeded. */
+  ok: boolean;
+  /** Human-readable error when `ok` is false. */
+  error?: string;
 }
 
 export interface WorkerMessageInfoResult {

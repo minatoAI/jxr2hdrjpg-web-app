@@ -14,7 +14,7 @@ export function App() {
   const isConverting = useFileStore((s) => s.isConverting);
   const viewMode = useFileStore((s) => s.viewMode);
 
-  const { startConversion, cancelConversion } = useConversion();
+  const { startConversion, cancelConversion, initError } = useConversion();
   const { fileInputRef, folderInputRef, handleFileChange, handleFolderChange } =
     useFileInput();
 
@@ -41,6 +41,12 @@ export function App() {
   return (
     <div className="app">
       <Header />
+
+      {initError && (
+        <div className="init-error-banner" role="alert">
+          ⚠ WASM 初始化失败：{initError}。请检查网络后重新添加文件重试。
+        </div>
+      )}
 
       <OutputDirBar
         onAddFolder={() => folderInputRef.current?.click()}

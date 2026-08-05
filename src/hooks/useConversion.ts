@@ -42,12 +42,37 @@ export function useConversion() {
   );
   const enrichedRef = useRef<Set<string>>(new Set());
   const [isReady, setIsReady] = useState(false);
+  const [initError, setInitError] = useState<string | null>(null);
+  /** Synchronous mirror of `initError` for logic that cannot await state. */
+  const initErrorRef = useRef<string | null>(null);
+
+  /**
+   * Resolver for callers waiting on WASM initialisation (e.g. the
+   * conversion flow). Resolved by the worker's `ready` message.
+   */
+  const initWaitersRef = useRef<Array<{
+    resolve: () => void;
+    reject: (reason: unknown) => void;
+  }>>([]);
 
   const entries = useFileStore((s) => s.entries);
 
-  // ── 1. Worker lifecycle ───────────────────────────────────
+  // ── 1. Worker lifecycle (lazy) ────────────────────────────
 
-  useEffect(() => {
+  /**
+   * Lazily create the Worker and kick off WASM initialisation on the
+   * first queued file. This defers the ~1.1 MB `converter.wasm` download
+   * until the user actually adds a file, so opening the page without
+   * selecting files no longer pays for the full WASM transfer.
+   */
+  const ensureWorker = useCallback(() => {
+    if (workerRef.current) return;
+
+    // A fresh worker is starting: clear any previous init failure so a
+    // retry can succeed and `waitForInit` waits for this attempt.
+    initErrorRef.current = null;
+    setInitError(null);
+
     const worker = new Worker(
       new URL('../worker/converter.worker.ts', import.meta.url),
       { type: 'module' },
@@ -60,8 +85,31 @@ export function useConversion() {
 
       switch (msg.type) {
         case 'ready': {
-          readyRef.current = true;
-          setIsReady(true);
+          if (msg.ok) {
+            readyRef.current = true;
+            initErrorRef.current = null;
+            setIsReady(true);
+            setInitError(null);
+            const waiters = initWaitersRef.current;
+            initWaitersRef.current = [];
+            for (const w of waiters) w.resolve();
+          } else {
+            // WASM initialisation failed: surface the real cause and
+            // tear the worker down so a later attempt can retry.
+            const message =
+              msg.error || 'WASM initialisation failed';
+            readyRef.current = false;
+            initErrorRef.current = message;
+            setIsReady(false);
+            setInitError(message);
+
+            const waiters = initWaitersRef.current;
+            initWaitersRef.current = [];
+            for (const w of waiters) w.reject(new Error(message));
+
+            workerRef.current?.terminate();
+            workerRef.current = null;
+          }
           break;
         }
 
@@ -84,12 +132,21 @@ export function useConversion() {
 
     // Kick off WASM initialisation
     worker.postMessage({ type: 'init' });
+  }, []);
 
+  // Terminate the Worker when the component unmounts to avoid leaked
+  // workers and stale WASM state.
+  useEffect(() => {
     return () => {
-      worker.terminate();
+      workerRef.current?.terminate();
       workerRef.current = null;
       readyRef.current = false;
       setIsReady(false);
+      const waiters = initWaitersRef.current;
+      initWaitersRef.current = [];
+      for (const w of waiters) {
+        w.reject(new Error('Component unmounted'));
+      }
     };
   }, []);
 
@@ -121,9 +178,34 @@ export function useConversion() {
     [],
   );
 
+  /**
+   * Resolve once the Worker has finished WASM initialisation, or reject
+   * with the real error if initialisation failed. Ensures the conversion
+   * flow never sends `convert` jobs before `init` has completed — the
+   * worker would otherwise reject them with "WASM module not initialised".
+   */
+  const waitForInit = useCallback(async () => {
+    if (readyRef.current) return;
+    if (initErrorRef.current) {
+      throw new Error(initErrorRef.current);
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      initWaitersRef.current.push({ resolve, reject });
+    });
+  }, []);
+
   // ── 3. Metadata enrichment (auto on new queued entries) ───
 
   useEffect(() => {
+    // Lazily spin up the Worker on the first queued file. When the
+    // Worker reports `ready`, `isReady` flips and this effect re-runs
+    // with `readyRef.current === true` to enrich the pending entries.
+    const hasQueued = entries.some((e) => e.status === 'queued');
+    if (hasQueued && !readyRef.current) {
+      ensureWorker();
+    }
+
     if (!readyRef.current) return;
 
     const store = useFileStore.getState();
@@ -172,7 +254,7 @@ export function useConversion() {
         });
       }
     }
-  }, [entries, isReady, sendAndWait]);
+  }, [entries, isReady, sendAndWait, ensureWorker]);
 
   // ── 4. Conversion flow ────────────────────────────────────
 
@@ -181,57 +263,82 @@ export function useConversion() {
     store.setCancelled(false);
     store.setConverting(true);
 
-    const queued = store.entries.filter((e) => e.status === 'queued');
-
-    for (const entry of queued) {
-      // Check cancellation before processing each file
-      if (useFileStore.getState().isCancelled) {
-        break;
+    try {
+      // Ensure the Worker exists and the WASM module is initialised
+      // before sending any `convert` job. Without this wait, a fast
+      // click on "Convert All" right after adding files could race the
+      // ~1.1 MB WASM download and fail with "WASM module not initialised".
+      if (!readyRef.current) {
+        if (!workerRef.current) {
+          ensureWorker();
+        }
+        await waitForInit();
       }
 
-      try {
-        store.updateEntry(entry.id, { status: 'converting' });
+      const queued = store.entries.filter((e) => e.status === 'queued');
 
-        const buffer = await entry.file.arrayBuffer();
-        const ext = getExtension(entry.fileName);
+      for (const entry of queued) {
+        // Check cancellation before processing each file
+        if (useFileStore.getState().isCancelled) {
+          break;
+        }
 
-        const result = await sendAndWait(
-          {
-            type: 'convert',
-            id: entry.id,
+        try {
+          store.updateEntry(entry.id, { status: 'converting' });
+
+          const buffer = await entry.file.arrayBuffer();
+          const ext = getExtension(entry.fileName);
+
+          const result = await sendAndWait(
+            {
+              type: 'convert',
+              id: entry.id,
+              buffer,
+              ext,
+              sdrQuality: 95,
+              gainMapQuality: 90,
+            },
             buffer,
-            ext,
-            sdrQuality: 95,
-            gainMapQuality: 90,
-          },
-          buffer,
-        );
+          );
 
-        if (isErrorResult(result)) {
+          if (isErrorResult(result)) {
+            store.updateEntry(entry.id, {
+              status: 'error',
+              errorMessage: result.error,
+            });
+          } else {
+            const blob = new Blob([result as ArrayBuffer], {
+              type: 'image/jpeg',
+            });
+            const downloadUrl = URL.createObjectURL(blob);
+            store.updateEntry(entry.id, {
+              status: 'done',
+              downloadUrl,
+            });
+          }
+        } catch (err) {
           store.updateEntry(entry.id, {
             status: 'error',
-            errorMessage: result.error,
-          });
-        } else {
-          const blob = new Blob([result as ArrayBuffer], {
-            type: 'image/jpeg',
-          });
-          const downloadUrl = URL.createObjectURL(blob);
-          store.updateEntry(entry.id, {
-            status: 'done',
-            downloadUrl,
+            errorMessage: String(err),
           });
         }
-      } catch (err) {
-        store.updateEntry(entry.id, {
-          status: 'error',
-          errorMessage: String(err),
-        });
       }
+    } catch (err) {
+      // Initialisation failed: mark every pending file with the real
+      // cause instead of leaving them stuck in `queued`.
+      const message = err instanceof Error ? err.message : String(err);
+      for (const entry of store.entries) {
+        if (entry.status === 'queued' || entry.status === 'analyzing') {
+          store.updateEntry(entry.id, {
+            status: 'error',
+            errorMessage: message,
+          });
+        }
+      }
+    } finally {
+      store.setConverting(false);
     }
-
-    store.setConverting(false);
-  }, [sendAndWait]);
+  }, [ensureWorker, sendAndWait, waitForInit]);
 
   // ── 5. Cancel ─────────────────────────────────────────────
 
@@ -255,5 +362,5 @@ export function useConversion() {
     }
   }, []);
 
-  return { startConversion, cancelConversion, isReady };
+  return { startConversion, cancelConversion, isReady, initError };
 }
