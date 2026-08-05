@@ -90,27 +90,6 @@ body {
   border-bottom: 1px solid var(--border-color);
 }
 
-/* ── Footer ─────────────────────────────────────────────── */
-
-.app-footer {
-  padding: 10px 24px;
-  text-align: center;
-  border-top: 1px solid var(--border-color);
-  background: var(--header-bg, transparent);
-}
-
-.app-footer a {
-  color: var(--text-secondary, #8a8a8a);
-  font-size: 12px;
-  text-decoration: none;
-  transition: color 0.15s ease;
-}
-
-.app-footer a:hover {
-  color: var(--text-primary);
-  text-decoration: underline;
-}
-
 /* ═══════════════════════════════════════════════════════
    Header
    ═══════════════════════════════════════════════════════ */
@@ -122,11 +101,42 @@ body {
   user-select: none;
 }
 
-.app-header h1 {
+.app-header-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.app-header-title-row h1 {
   font-size: 20px;
   font-weight: 600;
   color: var(--text-primary);
-  margin-bottom: 4px;
+  margin: 0;
+}
+
+.github-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  text-decoration: none;
+  opacity: 0.8;
+  transition: opacity 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+
+.github-link:hover {
+  opacity: 1;
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.github-link svg {
+  flex-shrink: 0;
 }
 
 .app-header p {

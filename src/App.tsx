@@ -64,16 +64,6 @@ export function App() {
 
       <ProgressBar value={progressValue} active={isConverting} />
 
-      <footer className="app-footer">
-        <a
-          href="https://github.com/minatoAI/jxr2hdrjpg-web-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Open Source on GitHub
-        </a>
-      </footer>
-
       {/* Hidden file/folder inputs */}
       <input
         ref={fileInputRef}
