@@ -8,6 +8,7 @@ import { FileListView } from '@/components/FileListView';
 import { ThumbnailView } from '@/components/ThumbnailView';
 import { ControlBar } from '@/components/ControlBar';
 import { ProgressBar } from '@/components/ProgressBar';
+import { ConversionOverlay } from '@/components/ConversionOverlay';
 
 export function App() {
   const entries = useFileStore((s) => s.entries);
@@ -72,6 +73,10 @@ export function App() {
 
         <ProgressBar value={progressValue} active={isConverting} />
       </div>
+
+      {isConverting && (
+        <ConversionOverlay entries={entries} onCancel={cancelConversion} />
+      )}
 
       {/* Hidden file/folder inputs */}
       <input

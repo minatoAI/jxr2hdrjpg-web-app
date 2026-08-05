@@ -598,6 +598,104 @@ body {
 }
 
 /* ═══════════════════════════════════════════════════════
+   ConversionOverlay
+   ═══════════════════════════════════════════════════════ */
+
+.conversion-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(24px, env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
+  background: color-mix(in srgb, var(--bg-primary) 78%, transparent);
+  backdrop-filter: blur(4px);
+}
+
+.conversion-overlay-panel {
+  width: min(360px, 100%);
+  padding: 28px 24px 24px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-primary);
+  box-shadow: 0 12px 36px var(--shadow-color);
+  text-align: center;
+}
+
+.conversion-overlay-spinner {
+  width: 34px;
+  height: 34px;
+  margin: 0 auto 16px;
+  border: 4px solid var(--border-color);
+  border-top-color: var(--accent-color);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+.conversion-overlay-panel h2 {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.conversion-overlay-file {
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversion-overlay-progress {
+  position: relative;
+  height: 12px;
+  margin-top: 22px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--bg-secondary);
+}
+
+.conversion-overlay-progress-complete,
+.conversion-overlay-progress-wave {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.conversion-overlay-progress-complete {
+  background: var(--accent-color);
+  transition: width 0.35s ease;
+}
+
+.conversion-overlay-progress-wave {
+  width: 34%;
+  min-width: 90px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--accent-color) 82%, white),
+    transparent
+  );
+  animation: conversion-wave 1.15s ease-in-out infinite;
+}
+
+.conversion-overlay-count {
+  margin-top: 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.conversion-overlay-cancel {
+  margin-top: 22px;
+}
+
+/* ═══════════════════════════════════════════════════════
    Buttons
    ═══════════════════════════════════════════════════════ */
 
@@ -749,6 +847,20 @@ body {
   }
   to {
     transform: rotate(360deg);
+  }
+}
+
+@keyframes conversion-wave {
+  0% {
+    transform: translateX(-120%);
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(420%);
+    opacity: 0.2;
   }
 }
 

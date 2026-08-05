@@ -248,10 +248,14 @@ export function useConversion() {
           });
         }
       } catch (err) {
-        store.updateEntry(entry.id, {
-          status: 'error',
-          errorMessage: String(err),
-        });
+        if (useFileStore.getState().isCancelled) {
+          store.updateEntry(entry.id, { status: 'cancelled' });
+        } else {
+          store.updateEntry(entry.id, {
+            status: 'error',
+            errorMessage: String(err),
+          });
+        }
       }
     }
   }, [entries, isReady, sendAndWait, ensureWorker]);
@@ -317,22 +321,28 @@ export function useConversion() {
             });
           }
         } catch (err) {
-          store.updateEntry(entry.id, {
-            status: 'error',
-            errorMessage: String(err),
-          });
+          if (useFileStore.getState().isCancelled) {
+            store.updateEntry(entry.id, { status: 'cancelled' });
+          } else {
+            store.updateEntry(entry.id, {
+              status: 'error',
+              errorMessage: String(err),
+            });
+          }
         }
       }
     } catch (err) {
       // Initialisation failed: mark every pending file with the real
       // cause instead of leaving them stuck in `queued`.
-      const message = err instanceof Error ? err.message : String(err);
-      for (const entry of store.entries) {
-        if (entry.status === 'queued' || entry.status === 'analyzing') {
-          store.updateEntry(entry.id, {
-            status: 'error',
-            errorMessage: message,
-          });
+      if (!useFileStore.getState().isCancelled) {
+        const message = err instanceof Error ? err.message : String(err);
+        for (const entry of useFileStore.getState().entries) {
+          if (entry.status === 'queued' || entry.status === 'analyzing') {
+            store.updateEntry(entry.id, {
+              status: 'error',
+              errorMessage: message,
+            });
+          }
         }
       }
     } finally {
@@ -346,20 +356,42 @@ export function useConversion() {
     const store = useFileStore.getState();
     store.setCancelled(true);
 
-    // Tell the WASM module to cancel any in-flight work
-    if (workerRef.current) {
-      workerRef.current.postMessage({ type: 'cancel' });
+    // A synchronous WASM call blocks the worker's message loop, so a
+    // cancel message cannot interrupt it reliably. Terminate the worker
+    // instead; the browser can stop the in-flight conversion immediately.
+    const worker = workerRef.current;
+    if (worker) {
+      worker.terminate();
+      workerRef.current = null;
+    }
+    readyRef.current = false;
+    setIsReady(false);
+
+    const cancellationError = new Error('Conversion cancelled');
+    for (const resolver of pendingResolversRef.current.values()) {
+      resolver.reject(cancellationError);
+    }
+    pendingResolversRef.current.clear();
+
+    const initWaiters = initWaitersRef.current;
+    initWaitersRef.current = [];
+    for (const waiter of initWaiters) {
+      waiter.reject(cancellationError);
     }
 
-    // Mark all files that haven't started converting yet
-    for (const entry of store.entries) {
+    // Mark every file that did not finish before cancellation.
+    for (const entry of useFileStore.getState().entries) {
       if (
         entry.status === 'queued' ||
-        entry.status === 'analyzing'
+        entry.status === 'analyzing' ||
+        entry.status === 'converting'
       ) {
         store.updateEntry(entry.id, { status: 'cancelled' });
       }
     }
+
+    // Do not make the user wait for a synchronous WASM call to unwind.
+    store.setConverting(false);
   }, []);
 
   return { startConversion, cancelConversion, isReady, initError };
