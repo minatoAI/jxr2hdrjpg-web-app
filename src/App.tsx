@@ -15,8 +15,13 @@ export function App() {
   const viewMode = useFileStore((s) => s.viewMode);
 
   const { startConversion, cancelConversion, initError } = useConversion();
-  const { fileInputRef, folderInputRef, handleFileChange, handleFolderChange } =
-    useFileInput();
+  const {
+    fileInputRef,
+    folderInputRef,
+    openFileDialog,
+    handleFileChange,
+    handleFolderChange,
+  } = useFileInput();
 
   // ── Status text ──────────────────────────────────────
   const doneCount = entries.filter((e) => e.status === 'done').length;
@@ -53,7 +58,7 @@ export function App() {
           onAddFolder={() => folderInputRef.current?.click()}
         />
 
-        <FileDropZone>
+        <FileDropZone onOpenFiles={openFileDialog}>
           {viewMode === 'list' ? <FileListView /> : <ThumbnailView />}
         </FileDropZone>
       </div>

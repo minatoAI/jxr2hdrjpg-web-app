@@ -244,6 +244,22 @@ body {
   gap: 8px;
   padding: 48px 24px;
   user-select: none;
+  width: 100%;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.drop-zone-empty:hover,
+.drop-zone-empty:focus-visible {
+  background: var(--hover-bg);
+}
+
+.drop-zone-empty:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: -4px;
 }
 
 .drop-zone-icon {
