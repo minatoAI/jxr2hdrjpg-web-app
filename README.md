@@ -6,11 +6,13 @@ Browser-based converter that transforms JPEG XR (.jxr/.wdp) HDR images into Ultr
 
 **[https://jxr2hdrjpg-web-app.vercel.app](https://jxr2hdrjpg-web-app.vercel.app)** — primary global deployment (Vercel)
 
-**[https://jxr2hdrjpg-web-app-direct.pages.dev](https://jxr2hdrjpg-web-app-direct.pages.dev)** — free Cloudflare Pages mirror / mainland reachability comparison
+**[https://jxr2hdrjpg-web-app-direct.pages.dev](https://jxr2hdrjpg-web-app-direct.pages.dev)** — free Cloudflare Pages mirror / mainland reachability comparison (Direct Upload, recommended for sharing within mainland China)
 
-No registration or upload needed on either entry — the conversion runs 100% in your browser, and your JXR files never leave your device.
+**[https://jxr2hdrjpg-web-app.autoai233.workers.dev](https://jxr2hdrjpg-web-app.autoai233.workers.dev)** — Cloudflare Pages Git-integrated deployment (automatic builds on push). ⚠️ The `workers.dev` domain is **DNS-polluted within mainland China** (measured 2026-08-07), so it is only reachable from browsers with DoH enabled or outside mainland networks — prefer the `pages.dev` link above for mainland sharing.
 
-> ⚠️ **Note for mainland China users**: the Vercel edge network may be slow or unreachable from some mainland networks (measured on 2026-08-06 from a mainland network: Vercel TCP connect timed out at ~21s, while the free Cloudflare Pages entry was reachable via its LAX PoP with ~1s TTFB but no SLA and no mainland PoPs). Free Cloudflare Pages is **not** a mainland CDN — it has no mainland nodes and routing varies by ISP and time of day. See [docs/mainland-access-acceleration-plan.md](docs/mainland-access-acceleration-plan.md) and the measurement records in [docs/cloudflare-pages-deployment-plan.md](docs/cloudflare-pages-deployment-plan.md) for details.
+No registration or upload needed on any entry — the conversion runs 100% in your browser, and your JXR files never leave your device.
+
+> ⚠️ **Note for mainland China users**: the Vercel edge network may be slow or unreachable from some mainland networks (measured on 2026-08-06/07 from a mainland network: Vercel TCP connect timed out at ~21s in repeated curl tests, though a browser sometimes succeeded with 249-501ms TTFB — reachability fluctuates on a minute-by-minute basis). The free Cloudflare Pages entry was reachable via LAX/HKG PoPs with ~1s TTFB but with no SLA and no mainland PoPs. Free Cloudflare Pages is **not** a mainland CDN — it has no mainland nodes and routing varies by ISP and time of day. See [docs/cloudflare-pages-experience.md](docs/cloudflare-pages-experience.md) for the measured experience and lessons learned, and the measurement records in [docs/cloudflare-pages-deployment-plan.md](docs/cloudflare-pages-deployment-plan.md) for details.
 
 > 国内平台、实名认证、域名实名、ICP备案和 CDN 配置的调研结论见 [docs/mainland-access-research.md](docs/mainland-access-research.md)。
 
@@ -124,32 +126,41 @@ Requires a modern browser with Web Worker and WebAssembly support:
 
 ### Architecture
 
-Two entry points serve the same `dist/` build output:
+Three entry points serve the same `dist/` build output:
 
 ```text
-海外用户       -> Vercel (https://jxr2hdrjpg-web-app.vercel.app)
-中国大陆用户   -> 国内 CDN -> 国内对象存储/静态站点源站
+海外用户        -> Vercel (https://jxr2hdrjpg-web-app.vercel.app, primary)
+海外/其他用户   -> Cloudflare Pages Git (https://jxr2hdrjpg-web-app.autoai233.workers.dev, auto-builds on push; DNS-polluted in mainland China — DoH required there)
+中国大陆用户    -> Cloudflare Pages Direct (https://jxr2hdrjpg-web-app-direct.pages.dev, measured reachable; not a mainland CDN) -> 国内 CDN -> 国内对象存储/静态站点源站 (future, requires ICP filing)
 ```
 
 The Vercel entry is the primary production URL and preview environment. The
-mainland China entry requires a China-reachable static CDN/origin (Tencent
-Cloud COS+CDN, Aliyun OSS+CDN, Huawei OBS+CDN, or EdgeOne) behind a custom
-domain with ICP filing. See `docs/mainland-access-acceleration-plan.md` for
-the full execution plan and `docs/deployment-plan.md` for the Vercel
-deployment record.
+free Cloudflare Pages entries serve as reachability backup/mirror (measured
+2026-08-06/07 on a mainland network: Pages 9/9 reachable via LAX/HKG PoPs,
+Vercel fluctuating). A mainland China entry behind a China-reachable static
+CDN/origin (Tencent Cloud COS+CDN, Aliyun OSS+CDN, Huawei OBS+CDN, or EdgeOne)
+with a custom domain and ICP filing remains a future option. See
+`docs/mainland-access-acceleration-plan.md` for the full execution plan,
+`docs/cloudflare-pages-experience.md` for measured experience/lessons, and
+`docs/deployment-plan.md` for the Vercel deployment record.
 
 ### Deployment flow
 
-Build once, publish the same output to both platforms:
+Build once, publish the same output to all platforms:
 
 ```powershell
 npm ci
-npm run build          # produces dist/ (index.html, assets/, converter.js, converter.wasm)
+npm run build          # produces dist/ (index.html, assets/, converter.js, converter.wasm, _headers)
 npx vercel build --prod --yes
-npx vercel deploy --prebuilt --prod --yes     # Vercel
+npx vercel deploy --prebuilt --prod --yes     # Vercel (or push to main → auto-build)
+wrangler pages deploy dist --branch main      # Cloudflare Pages Direct Upload
+# or push to main → Cloudflare Pages Git integration builds automatically (npm run build, output dist)
 # upload dist/ to the mainland origin bucket, then refresh index.html,
 # converter.js and converter.wasm in the CDN console
 ```
+
+`scripts/deploy-pages.ps1` automates the Direct Upload flow (build → deploy →
+60s propagation wait → HTTP/WASM hash/magic-number verification).
 
 ### Cache strategy
 

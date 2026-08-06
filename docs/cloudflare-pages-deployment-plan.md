@@ -681,10 +681,30 @@ Git commit:           N/A（Direct Upload 无 commit 关联；本地 main 为 21
 - commit `f88bfc6` `ci: 添加在线入口定时探测 workflow（每 6 小时，海外视角故障预警）`：`.github/workflows/check-deploy.yml`。
 - 大陆网络推送技巧：github.com DNS 被解析到被干扰 IP（20.205.243.166）时直连超时，用 `git -c http.curloptResolve="github.com:443:<可达IP>" push` 绕过（本次用 20.27.177.113，实测可达；140.82.116.3 亦可）。
 
-### 16.3 Git-integrated Pages 项目（Phase 2）——阻塞未完成
+### 16.3 Git-integrated Pages 项目（Phase 2）——初始阻塞，后由用户完成
 
-- 创建 Git 集成项目必须由用户在浏览器完成 Cloudflare↔GitHub App 授权，本次用户不在场，**未创建**。
-- 按计划 §5.4 处置：保留 Direct Upload 为唯一模式，本机验证部署脚本。
+- 创建 Git 集成项目必须由用户在浏览器完成 Cloudflare↔GitHub App 授权，本次用户不在场，**首次会话未创建**；按计划 §5.4 处置：保留 Direct Upload 为唯一模式。
+- **2026-08-07 用户在 Cloudflare Dashboard 手动完成授权并创建**：项目 `jxr2hdrjpg-web-app`（Git 集成，main 分支），生产 URL `https://jxr2hdrjpg-web-app.autoai233.workers.dev/`。
+- ⚠️ **重要：Git 集成项目只有 `*.workers.dev` 域名，没有 `*.pages.dev` 域名**（`jxr2hdrjpg-web-app.pages.dev` 实测 NXDOMAIN）。而 **workers.dev 域名在大陆 DNS 被污染**（见 §16.8），大陆普通用户不可达。
+
+### 16.8 补充：workers.dev 域名大陆 DNS 污染发现（2026-08-07，后续会话）
+
+背景：用户创建 Git 集成项目后，生产 URL 变为 `https://jxr2hdrjpg-web-app.autoai233.workers.dev/`，比 Direct 项目的 `jxr2hdrjpg-web-app-direct.pages.dev` 更难记，且实测大陆不可达。诊断结论：
+
+| 验证项 | 结果 |
+| --- | --- |
+| 本机 nslookup（路由器 DNS） | `54.89.135.129`（AWS，非 CF）+ IPv6 `2a03:2880:…:face:b00c`（Facebook）——**污染** |
+| 阿里 DoH `dns.alidns.com` | `157.240.10.41`（Facebook）——**污染** |
+| 腾讯 DoH `doh.pub` | `104.21.92.80` / `172.67.190.69`（真实 Cloudflare anycast）——**未被污染** |
+| 本机 curl（5 路径：`/`、`/index.html`、`/converter.js`、`/converter.wasm`、`/assets/*`） | 全部 `status=000`，TCP 21.2s 超时 |
+| DevTools MCP 浏览器（Edge 开启 DoH） | 可访问：标题 JXR2UltraHDR Converter，资源 index-BVwcRJ0a.js / index-CIWmmkYH.css / favicon.svg 加载正常；页面内 fetch 返回 `{status:200, contentType:text/html}` |
+
+**结论**：
+
+- `workers.dev` 域名（含账号子域）在大陆 DNS 被污染（多级 DNS 返回 Facebook/AWS IP），普通用户（未开 DoH）**无法访问** Git 集成项目；已开启 DoH 的浏览器可正常访问，应用本身无故障。
+- 对比 Direct 项目的 `pages.dev` 域名实测大陆可达（LAX/HKG PoP），**不受污染影响**。
+- 若要在大陆分享，应使用 Direct 项目的 `jxr2hdrjpg-web-app-direct.pages.dev`，或为项目绑定自定义域名（Cloudflare 解析可控，免费功能；域名注册 ¥10-80/年，境外服务器无需 ICP 备案）。
+- Git 集成项目的完整 HTTP/哈希/魔数验收需在可达网络（DoH 浏览器）执行；本机 curl 结果不代表线上故障。
 
 ### 16.4 部署脚本验证 + 在线验收（Phase 3 完成，针对 Direct Upload 项目）
 

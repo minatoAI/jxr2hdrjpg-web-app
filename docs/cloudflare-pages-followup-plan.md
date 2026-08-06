@@ -4,6 +4,18 @@
 >
 > 编写日期：2026-08-07。执行时以控制台与官方文档为准。
 
+## 0.1 执行状态更新（2026-08-07 晚，用户已创建 Git 项目后）
+
+- ✅ Phase 1（提交推送）：完成。commit `d9878e5` + `f88bfc6` + `b03c770` 已推送到 `main`。
+- ✅ Phase 2（Git 集成项目）：**用户已在浏览器完成 Cloudflare↔GitHub 授权并创建**。项目 `jxr2hdrjpg-web-app`，生产 URL `https://jxr2hdrjpg-web-app.autoai233.workers.dev/`。
+  - ⚠️ **重要变更**：Git 集成项目**只有 `*.workers.dev` 域名，没有 `*.pages.dev` 域名**（`jxr2hdrjpg-web-app.pages.dev` 实测 NXDOMAIN）。
+  - ⚠️ **workers.dev 域名在大陆 DNS 被污染**（本机路由器 + 阿里 DoH 解析到 Facebook/AWS IP，腾讯 DoH 才是真实 Cloudflare IP；本机 curl 5 路径全超时，开 DoH 的浏览器可访问且应用正常）。详见 `docs/cloudflare-pages-deployment-plan.md` §16.8 与 `docs/cloudflare-pages-experience.md` §2。
+  - 大陆分享请使用 Direct 项目 `jxr2hdrjpg-web-app-direct.pages.dev`（pages.dev 实测不受污染）。
+- 🔄 Phase 3（Git 项目验收）：部分完成——MCP 浏览器（开 DoH）确认页面可访问、资源加载正常、页面内 fetch 200；WASM 哈希/魔数/`_headers` 完整验收需在可达网络执行（§5.1 的 curl 命令在本机对 workers.dev 不可用，需用 DoH 浏览器或海外网络）。
+- 🔄 Phase 4（多运营商补测）：未完成，仍缺联通/移动 + 晚高峰（需用户设备）。
+- 🔄 Phase 5：GHA 监控已启用（`f88bfc6`）；README 已更新三入口与污染警告；本文已追加本状态段。
+- 📄 新文档 `docs/cloudflare-pages-experience.md`：部署全过程重要经验总结，维护时优先阅读。
+
 ## 0. 给新会话的执行指令
 
 工作目录：
@@ -47,11 +59,12 @@ WASM SHA-256:    6DD22379F4330EB295367A11A1D246B588506091A7D99D47448714A91343455
 
 | 项目 | 状态 |
 | --- | --- |
-| Git 分支/远端 | `main` / `minatoAI/jxr2hdrjpg-web-app`（HEAD 211d6d3） |
-| 未提交改动 | `README.md`(M)、`docs/cloudflare-pages-deployment-plan.md`、`docs/mainland-access-research.md`、`public/_headers`、`scripts/` |
-| `public/_headers` | 存在，Vite 会复制到 `dist/_headers` |
-| `scripts/deploy-pages.ps1` | 已创建**未运行验证**（build + deploy + 60s 等待 + HTTP/哈希/魔数验收） |
-| Pages 项目 | `jxr2hdrjpg-web-app-direct`（Direct Upload，`Git Provider: No`） |
+| Git 分支/远端 | `main` / `minatoAI/jxr2hdrjpg-web-app`（HEAD 已推进：`b03c770`，含部署配置与执行记录） |
+| 未提交改动 | 无（`public/_headers`、README、docs、脚本均已提交推送） |
+| `public/_headers` | 存在且已入库，Vite 会复制到 `dist/_headers`，云端构建产物含它 |
+| `scripts/deploy-pages.ps1` | 已运行验证通过（build + deploy + 60s 等待 + HTTP/哈希/魔数验收；部署 `8769c47e`） |
+| Pages 项目 1 | `jxr2hdrjpg-web-app-direct`（Direct Upload，`Git Provider: No`，大陆可达对照入口） |
+| Pages 项目 2 | `jxr2hdrjpg-web-app`（**Git 集成，用户 2026-08-07 创建**；URL `https://jxr2hdrjpg-web-app.autoai233.workers.dev/`；⚠️ workers.dev 大陆 DNS 污染） |
 | wrangler 账号 | `autoai233@gmail.com`，Account ID `f72eb4995b4129225c4761434d61b733` |
 | 本地 WASM | `dist/converter.wasm` 1,094,640 B，SHA-256 `6DD22379…`，魔数 `00 61 73 6D` |
 | 构建命令 | `npm run build`（`tsc && vite build`），输出 `dist/` |
@@ -217,7 +230,7 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy-pages.ps1
 
 ```text
 Vercel:      https://jxr2hdrjpg-web-app.vercel.app
-Pages(Git):  https://<new-project>.pages.dev
+Pages(Git):  https://jxr2hdrjpg-web-app.autoai233.workers.dev   ⚠️ workers.dev 大陆 DNS 污染，本机 curl 不可达；测大陆可达性请用 DoH 浏览器或海外网络
 Pages(Direct 对照, 如保留): https://jxr2hdrjpg-web-app-direct.pages.dev
 ```
 
