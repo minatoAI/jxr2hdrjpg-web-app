@@ -445,10 +445,10 @@ cf.example.com -> <project-name>.pages.dev
 
 步骤：
 
-1. Pages 项目 -> Custom domains -> Set up a domain。
-2. 先在 Pages 控制台关联 `cf.example.com`。
+1. Pages 项目 -> Custom domains -> Set up a domain.
+2. 先在 Pages 控制台关联 `cf.example.com`.
 3. 再按提示配置 CNAME。不能只手工添加 CNAME 而不先在 Pages 关联，否则官方文档提示可能得到 522。
-4. 等待证书 Active。
+4. 等待证书 Active.
 5. 对自定义域名重复 Phase 6 和 Phase 7。
 
 如果使用根域 `example.com`，该域必须作为 Cloudflare zone 并把权威 nameserver 指向 Cloudflare。不要为了本次对照测试贸然迁移现有生产域 DNS。
@@ -638,7 +638,7 @@ Git commit:           N/A（Direct Upload 无 commit 关联；本地 main 为 21
 
 ### 15.6 结论与边界
 
-- 在本次已测大陆网络（四川电信）下：**Vercel 不可达，免费 Cloudflare Pages 可达**（TTFB ~1s），可作为免费的大陆可达性备用入口；但 Pages 被调度到 **LAX（洛杉矶）**，1.1 MB WASM 跨境下载需 5-8s，且无 SLA、无大陆节点、路由随运营商/时段变化，**不能视为稳定大陆加速**。
+- 在本次已测大陆网络（四川电信）下：**Vercel 不可达，免费 Cloudflare Pages 可达**（TTFB ~0.85s），可作为免费的大陆可达性备用入口；但 Pages 被调度到 **LAX（洛杉矶）**，1.1 MB WASM 跨境下载需 5-8s，且无 SLA、无大陆节点、路由随运营商/时段变化，**不能视为稳定大陆加速**。
 - 转换耗时主要来自浏览器本地 CPU（分析 ~0.3s + 转换 ~2s），网络差异只影响 WASM/JS 下载，两个入口浏览器端总耗时几乎相同。
 - 未覆盖联通/移动/晚高峰；如需更完整结论需补充测试。
 - 未接入自定义域名（用户未提供域名，且免费 Pages 自定义域名同样无大陆节点）。
@@ -667,3 +667,56 @@ Git commit:           N/A（Direct Upload 无 commit 关联；本地 main 为 21
 7. 回滚方式和剩余风险。
 
 不要只说“部署成功”。必须说明 `converter.wasm`、真实转换、大陆网络和用户文件不上传四项是否分别通过。
+
+## 16. 执行记录（2026-08-07 后续计划执行，来自 docs/cloudflare-pages-followup-plan.md）
+
+### 16.1 执行模式说明
+
+- 用户不在场，按授权指示自主执行；所有改动可回退（见 §16.7）。
+- 本次执行时点是凌晨（01:00-02:00），网络为四川电信，属"白天+凌晨"样本，**未覆盖**联通/移动与晚高峰。
+
+### 16.2 已提交并推送（Phase 1 完成）
+
+- commit `d9878e5` `feat(cf): Cloudflare Pages 部署配置、部署脚本与交接/验收记录`：`public/_headers`、`README.md`、`docs/cloudflare-pages-deployment-plan.md`、`docs/cloudflare-pages-followup-plan.md`、`docs/mainland-access-research.md`、`scripts/deploy-pages.ps1`（计划列 5 项 + 交接计划本身，保证换机 clone 文档完整）。
+- commit `f88bfc6` `ci: 添加在线入口定时探测 workflow（每 6 小时，海外视角故障预警）`：`.github/workflows/check-deploy.yml`。
+- 大陆网络推送技巧：github.com DNS 被解析到被干扰 IP（20.205.243.166）时直连超时，用 `git -c http.curloptResolve="github.com:443:<可达IP>" push` 绕过（本次用 20.27.177.113，实测可达；140.82.116.3 亦可）。
+
+### 16.3 Git-integrated Pages 项目（Phase 2）——阻塞未完成
+
+- 创建 Git 集成项目必须由用户在浏览器完成 Cloudflare↔GitHub App 授权，本次用户不在场，**未创建**。
+- 按计划 §5.4 处置：保留 Direct Upload 为唯一模式，本机验证部署脚本。
+
+### 16.4 部署脚本验证 + 在线验收（Phase 3 完成，针对 Direct Upload 项目）
+
+- `scripts/deploy-pages.ps1` 首次运行**通过**：build → `wrangler pages deploy`（新部署 `8769c47e`，7 files 无变化仅重新上传 `_headers`）→ 60s 传播等待 → HTTP 验收 3/3 200 → WASM 哈希/魔数一致。
+- 线上 `/`、`/converter.js`、`/converter.wasm` 均 200；`application/wasm`；SHA-256 `6DD22379…` 与本地一致；魔数 `00 61 73 6D`。
+- 浏览器真实转换（Pages Direct URL）复验通过：
+  - 空页面首屏仅 `index.html` + `assets/*`（懒加载正常，无 converter.js/wasm 请求）。
+  - 添加 `test-data/real-screenshot.jxr` → 元数据 `3840×2160 / RGBA 16-bit Half Float / scRGB (HDR)` → Convert All → ✓ Done，无 WASM 初始化错误，Console 零错误。
+  - 下载 JPEG：`FF D8 FF E0`，2,532,392 B，与本地基线一致。
+  - 隐私边界：无任何外部域请求，JXR 未离开浏览器。
+- 浏览器自动化备注：集成浏览器点击按钮不稳定，`setInputFiles` 直写隐藏 input + DOM click 派发可绕过；下载事件不触发时用 blob URL fetch 验证内容。
+
+### 16.5 大陆网络测量（Phase 4 部分完成，电信 + 凌晨 01:00-02:00）
+
+**Cloudflare Pages `https://jxr2hdrjpg-web-app-direct.pages.dev`**：9/9 成功，全 LAX（洛杉矶）PoP。
+
+| 路径 | TTFB | Total | Cache-Control |
+| --- | --- | --- | --- |
+| `/` | 0.84-1.32s（热缓存 ~0.84-0.87s） | 同 TTFB | max-age=0, must-revalidate |
+| `/converter.js` | 0.85-1.10s | 1.06-1.35s | max-age=86400, must-revalidate |
+| `/converter.wasm` | 0.85-0.88s | **5.98-16.76s**（1.09 MB 跨境） | max-age=86400, must-revalidate |
+
+**Vercel `https://jxr2hdrjpg-web-app.vercel.app`**：**0/9 成功**，全部 DNS 正常但 TCP connect 21.2s 超时（status=000）。集成浏览器同步验证 `ERR_CONNECTION_TIMED_OUT`。与 2026-08-06 记录一致（curl 超时）；但与 08-06 浏览器 249ms 可访问的记录对比，进一步证实"大陆到 Vercel 可达性随时间/路径剧烈波动"。
+
+### 16.6 结论与边界（更新）
+
+- 与首版记录一致：免费 Pages 在本已测网络（四川电信、凌晨）可达（TTFB ~0.85s），但全 LAX PoP、无大陆节点、1.1 MB WASM 跨境下载 6-17s，**不是大陆 CDN，无 SLA**。
+- 本次未覆盖联通/移动与晚高峰（用户不在场无设备），**"运营商差异大则不做单一默认入口"的规则仍未验证**，需用户回来补测。
+- Vercel 不可达仅代表已测时段与路径；GHA 监控（海外视角）与后续大陆补测负责持续观察。
+
+### 16.7 回滚与后续
+
+- 回滚 commit：`git revert d9878e5`（部署文档/脚本）、`git revert f88bfc6`（GHA 监控）。
+- 待用户：① 浏览器创建 Git-integrated Pages 项目（Cloudflare → Workers & Pages → Create → Pages → Connect to Git → `minatoAI/jxr2hdrjpg-web-app`，项目名 `jxr2hdrjpg-web-app`，main 分支，`npm run build` + `dist`；建好后首次自动构建即含 `_headers`）；② 联通/移动 + 晚高峰补测；③ 决定是否保留 GHA 监控（当前已启用）。
+- Direct Upload 项目 `jxr2hdrjpg-web-app-direct` 保留作对照入口；Git 项目稳定后再决定去留。
