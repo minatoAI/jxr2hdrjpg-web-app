@@ -4,11 +4,15 @@ Browser-based converter that transforms JPEG XR (.jxr/.wdp) HDR images into Ultr
 
 ## 🚀 Try it online
 
-**[https://jxr2hdrjpg-web-app.vercel.app](https://jxr2hdrjpg-web-app.vercel.app)**
+**[https://jxr2hdrjpg-web-app.vercel.app](https://jxr2hdrjpg-web-app.vercel.app)** — primary global deployment (Vercel)
 
-Deployed on Vercel. No registration or upload needed — the conversion runs 100% in your browser, and your JXR files never leave your device.
+**[https://jxr2hdrjpg-web-app-direct.pages.dev](https://jxr2hdrjpg-web-app-direct.pages.dev)** — free Cloudflare Pages mirror / mainland reachability comparison
 
-> ⚠️ **Note for mainland China users**: the Vercel edge network may be slow or unreachable from some mainland networks. The project includes a dual-deployment plan (Vercel for overseas + mainland CDN entry) — see [docs/mainland-access-acceleration-plan.md](docs/mainland-access-acceleration-plan.md) for details.
+No registration or upload needed on either entry — the conversion runs 100% in your browser, and your JXR files never leave your device.
+
+> ⚠️ **Note for mainland China users**: the Vercel edge network may be slow or unreachable from some mainland networks (measured on 2026-08-06 from a mainland network: Vercel TCP connect timed out at ~21s, while the free Cloudflare Pages entry was reachable via its LAX PoP with ~1s TTFB but no SLA and no mainland PoPs). Free Cloudflare Pages is **not** a mainland CDN — it has no mainland nodes and routing varies by ISP and time of day. See [docs/mainland-access-acceleration-plan.md](docs/mainland-access-acceleration-plan.md) and the measurement records in [docs/cloudflare-pages-deployment-plan.md](docs/cloudflare-pages-deployment-plan.md) for details.
+
+> 国内平台、实名认证、域名实名、ICP备案和 CDN 配置的调研结论见 [docs/mainland-access-research.md](docs/mainland-access-research.md)。
 
 ## Features
 
