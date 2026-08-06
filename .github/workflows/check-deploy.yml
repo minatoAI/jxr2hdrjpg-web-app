@@ -1,0 +1,29 @@
+name: check-deploy
+
+# 用途: 定时探测两个在线入口的可用性与响应速度, 作为故障预警
+# 注意: GHA 出口在美国, 这是"海外视角"可达性监控, 不能代替大陆网络实测
+on:
+  schedule:
+    - cron: '0 */6 * * *'   # 每 6 小时
+  workflow_dispatch: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Pages (jxr2hdrjpg-web-app-direct)
+        id: pages
+        run: |
+          for path in / /converter.wasm; do
+            code=$(curl -sS -L -o /dev/null -w '%{http_code}' --max-time 40 \
+              "https://jxr2hdrjpg-web-app-direct.pages.dev$path")
+            echo "pages.dev$path -> $code"
+            if [ "$code" != "200" ]; then echo "::error::pages.dev$path returned $code"; exit 1; fi
+          done
+      - name: Check Vercel
+        id: vercel
+        run: |
+          code=$(curl -sS -L -o /dev/null -w '%{http_code}' --max-time 40 \
+            "https://jxr2hdrjpg-web-app.vercel.app/")
+          echo "vercel.app/ -> $code"
+          if [ "$code" != "200" ]; then echo "::error::vercel.app/ returned $code"; exit 1; fi
