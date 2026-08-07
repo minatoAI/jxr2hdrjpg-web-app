@@ -1,8 +1,27 @@
 # 中国大陆访问提速执行计划
 
-> 用途：将本文完整交给另一个会话作为执行说明。执行者应在当前仓库内完成测量、必要的代码/配置修改、双部署和验收，不要只给方案而不执行。
+> 最终状态（2026-08-07）：缓存配置、WASM 懒加载、Vercel 部署、Cloudflare Pages Direct/Git 双入口、部署脚本和在线验收均已完成。用户决定以个人开发者免费在线部署验证为范围，放弃额外运营商/时段测试、自定义域名和大陆 CDN；后文仅作为历史调研参考。
 
-## 0. 交给下一会话的执行指令
+## 0.1 完成状态与关闭范围
+
+已完成：
+
+- [x] `vercel.json` 与 `public/_headers` 分层缓存策略。
+- [x] Worker/WASM 首次添加文件后懒加载，并修复初始化竞态与错误重试。
+- [x] Vercel Git 自动部署和 Cloudflare Pages Direct/Git 两种部署模式。
+- [x] Direct Upload 一键脚本、HTTP/WASM 完整性检查与真实 JXR 转换验收。
+- [x] 四川电信网络下的 Vercel/Pages 对照测量与结论边界记录。
+- [x] Git-integrated 入口经 VPN/安全 DNS 路径完成 HTTP、缓存头、WASM 完整性和真实转换验收。
+
+按用户决定关闭，不执行：
+
+- [x] 联通或移动网络以及晚高峰补测：超出免费部署验证目标。
+- [x] 自定义域名：避免域名购买等额外成本。
+- [x] 正式国内 CDN/对象存储与 ICP 备案：现有 Cloudflare Pages 大陆实测已满足目标。
+
+`converter.js`/`converter.wasm` 内容哈希版本化仍可作为未来工程优化，但不是部署阻塞项；完成前继续使用一天 `must-revalidate`。Cloudflare Pages 没有大陆 PoP 或 SLA，本文不会将其称为“大陆 CDN”。
+
+## 0. 原始执行指令（历史参考，不再执行）
 
 你正在维护一个 Vite + React + TypeScript 的纯前端应用。请在以下目录工作：
 
@@ -32,13 +51,13 @@ E:\vscodehome\web-app-deploy-test\jxr2hdrjpg-web-app
 | 本地开发/预览 | `npm run dev` / `npm run preview` |
 | WASM 文件 | `public/converter.js`、`public/converter.wasm` |
 | 运行时加载 | `src/worker/wasm-bridge.ts` 使用 `fetch('/converter.js')`，Emscripten 再通过根路径定位 `converter.wasm` |
-| Worker 初始化 | `src/hooks/useConversion.ts` 挂载时创建 Worker，并立即发送 `{ type: 'init' }` |
+| Worker 初始化 | `src/hooks/useConversion.ts` 在首次加入文件后创建 Worker 并发送 `{ type: 'init' }`；空页面不下载 WASM |
 | 产物路径 | `dist/index.html`、`dist/assets/`、`dist/converter.js`、`dist/converter.wasm` |
 | 后端/API | 没有。用户文件不应离开浏览器 |
 | Vercel | 已有 READY 的预构建发布流程；此前当前机器访问 Vercel 域名出现 IPv4/IPv6 超时，不能据此判断生产构建失败 |
-| 当前 CDN 配置 | 没有现成的国内 CDN 发布脚本；`.vercelignore` 只影响 Vercel 上传 |
+| 当前部署配置 | Vercel Git 自动部署；Cloudflare Pages Git 自动部署；Direct Upload 使用 `scripts/deploy-pages.ps1`；正式国内 CDN 尚未接入 |
 
-一个重要的性能事实：当前页面一挂载，Worker 就会初始化 WASM，因此用户还没有选择文件时也可能已经请求 `converter.js` 和 `converter.wasm`。这不是错误，先保留现状完成基线；只有测量证明它拖慢首屏时，才进入 WASM 懒加载阶段。
+WASM 懒加载已完成：页面挂载时不创建 Worker，首次加入文件后才请求 `converter.js` 和 `converter.wasm`。`isReady` 仍用于保护转换流程，卸载时仍终止 Worker。
 
 ## 2. 最终架构和默认决策
 
@@ -482,9 +501,9 @@ WASM 文件开头应为 WebAssembly 魔数：
 
 ## 9. Phase 5：有数据再做的前端优化
 
-### 9.1 WASM 懒加载
+### 9.1 WASM 懒加载（已完成）
 
-当前 `src/hooks/useConversion.ts` 在组件挂载时创建 Worker 并发送初始化消息。若基线显示首页打开慢，且 `converter.wasm` 在用户尚未选择文件时占用明显时间，再改为首次需要处理文件时初始化。
+`src/hooks/useConversion.ts` 已改为首次需要处理文件时创建 Worker 并发送初始化消息，空页面不再承担约 1.1 MB WASM 下载。以下实施要求均已落实，并通过真实 JXR 转换验收：
 
 实施要求：
 
@@ -494,7 +513,7 @@ WASM 文件开头应为 WebAssembly 魔数：
 4. 组件卸载时仍然终止 Worker，避免重复 Worker 和内存泄漏。
 5. 对“打开页面但不选择文件”和“选择文件后第一次分析”分别测量。
 
-完成后重点验证 `useConversion` 的依赖关系，避免 `entries` 状态变化导致 Worker 被重复创建或终止。这个改动属于可选优化，不要在没有基线数据时和 CDN 迁移同时引入。
+验收确认 `entries` 状态变化不会重复创建 Worker，组件卸载仍正常终止 Worker；初始化失败会显示错误并允许后续重试。
 
 ### 9.2 运行时文件版本化
 
@@ -505,9 +524,9 @@ WASM 文件开头应为 WebAssembly 魔数：
 
 版本化完成后，更新缓存规则为一年 `immutable`，并验证 JS/WASM 版本始终配对。没有完成版本化前，维持一天缓存加发布刷新，不要只改响应头。
 
-### 9.3 自动化发布脚本
+### 9.3 自动化发布脚本（Cloudflare Direct 已完成，国内 CDN 待选型）
 
-双部署稳定后再增加脚本，例如：
+Cloudflare Direct Upload 已由 `scripts/deploy-pages.ps1` 自动执行构建、上传、传播等待和 HTTP/WASM 验收。Git-integrated Cloudflare 与 Vercel 均由 push 自动构建。正式国内 CDN 选型后，仍可按以下目标扩展统一发布脚本：
 
 ```text
 npm run build

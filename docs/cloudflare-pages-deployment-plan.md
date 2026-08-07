@@ -1,10 +1,20 @@
 # Cloudflare Pages 部署执行计划
 
-> 用途：将本文完整交给新会话执行。执行者应在当前仓库内完成本地基线、必要配置、Cloudflare Pages 部署、在线转换验收和大陆网络对照测量，不要只给操作建议。
+> 状态：首次 Direct Upload 部署和验收已于 2026-08-06 完成，Git-integrated 项目及其完整验收已于 2026-08-07 完成。本文 Phase 0-9 是历史执行方案，当前维护请先看 §15-17 执行记录和 `docs/cloudflare-pages-followup-plan.md` 的完成记录。
 >
 > 编写日期：2026-08-06。Cloudflare 控制台和免费额度可能变化，执行时以控制台与官方文档为准。
 
-## 0. 给新会话的执行指令
+## 当前结果摘要（2026-08-07）
+
+| 项目 | 状态 |
+| --- | --- |
+| Direct Upload | `jxr2hdrjpg-web-app-direct.pages.dev`，部署脚本、HTTP/WASM 完整性和真实转换验收已通过 |
+| Git integration | `jxr2hdrjpg-web-app.autoai233.workers.dev`，push 自动构建已启用；大陆 DNS 污染，不作为大陆分享入口 |
+| 配置入库 | `public/_headers`、部署脚本、README 和执行记录均已推送到 `main` |
+| 自动探测 | GitHub Actions 每 6 小时从海外出口检查入口；不能代替大陆网络测量 |
+| 范围关闭项 | 不做联通/移动与晚高峰补测；不购买/绑定自定义域名；不推进大陆 CDN/ICP |
+
+## 0. 原始执行指令（历史）
 
 工作目录：
 
@@ -649,7 +659,7 @@ Git commit:           N/A（Direct Upload 无 commit 关联；本地 main 为 21
 - Vercel 原入口未做任何改动，不受影响。
 - 不使用 `git reset --hard`/`git checkout --` 回滚云端部署。
 
-### 15.8 未提交的本地改动（保留给用户）
+### 15.8 首次执行结束时的未提交改动（历史，现已入库）
 
 - 新增：`public/_headers`（Pages 缓存头）、README 的 Cloudflare 对照入口段落、本文执行记录。
 - 用户原有未提交改动（README 大陆调研链接、docs/mainland-access-research.md）未被触碰。
@@ -732,11 +742,25 @@ Git commit:           N/A（Direct Upload 无 commit 关联；本地 main 为 21
 ### 16.6 结论与边界（更新）
 
 - 与首版记录一致：免费 Pages 在本已测网络（四川电信、凌晨）可达（TTFB ~0.85s），但全 LAX PoP、无大陆节点、1.1 MB WASM 跨境下载 6-17s，**不是大陆 CDN，无 SLA**。
-- 本次未覆盖联通/移动与晚高峰（用户不在场无设备），**"运营商差异大则不做单一默认入口"的规则仍未验证**，需用户回来补测。
+- 本次未覆盖联通/移动与晚高峰；该限制保留在历史结论边界中。2026-08-07 用户已决定不做全国网络质量或商业 SLA 验证，因此不再补测，见 §17。
 - Vercel 不可达仅代表已测时段与路径；GHA 监控（海外视角）与后续大陆补测负责持续观察。
 
-### 16.7 回滚与后续
+### 16.7 回滚与后续（2026-08-07 最终更新）
 
 - 回滚 commit：`git revert d9878e5`（部署文档/脚本）、`git revert f88bfc6`（GHA 监控）。
-- 待用户：① 浏览器创建 Git-integrated Pages 项目（Cloudflare → Workers & Pages → Create → Pages → Connect to Git → `minatoAI/jxr2hdrjpg-web-app`，项目名 `jxr2hdrjpg-web-app`，main 分支，`npm run build` + `dist`；建好后首次自动构建即含 `_headers`）；② 联通/移动 + 晚高峰补测；③ 决定是否保留 GHA 监控（当前已启用）。
+- Git-integrated Pages 项目已创建并启用自动构建；GHA 海外探测已保留并运行。
+- Git 入口完整验收已完成；联通/移动、晚高峰、自定义域名和大陆 CDN 任务均按用户决定关闭，不属于项目目标。
 - Direct Upload 项目 `jxr2hdrjpg-web-app-direct` 保留作对照入口；Git 项目稳定后再决定去留。
+
+## 17. Git 集成入口最终验收与范围收口（2026-08-07）
+
+用户开启 VPN 后，集成浏览器可正常访问 `https://jxr2hdrjpg-web-app.autoai233.workers.dev/`。PowerShell 系统 DNS 仍解析到污染地址并超时，说明 VPN/安全 DNS 仅接管浏览器路径；这不影响线上部署有效性。
+
+验收结果：
+
+- `/`、`/index.html`、`/converter.js`、`/converter.wasm` 全部 HTTP 200，`CF-RAY` 为 HKG。
+- HTML 使用 `max-age=0, must-revalidate`；固定名 JS/WASM 使用一天 `must-revalidate`；hash JS 使用一年 `immutable`。
+- `converter.wasm` 为 `application/wasm`、1,094,640 B，SHA-256 与本地同为 `6DD22379F4330EB295367A11A1D246B588506091A7D99D47448714A91343455B`，魔数 `00 61 73 6D`。
+- `real-screenshot.jxr` 元数据正确，转换达到 `✓ Done`；应用运行路径验证通过。
+
+最终范围：本项目验证个人开发者免费在线部署，不承诺全国、多运营商或晚高峰 SLA。因此不再执行联通/移动补测，不购买/绑定自定义域名，并因 Cloudflare Pages 已在大陆网络实际可访问而放弃大陆 CDN、对象存储和 ICP 相关任务。部署待办全部关闭。

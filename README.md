@@ -122,50 +122,132 @@ Requires a modern browser with Web Worker and WebAssembly support:
 - Firefox 80+
 - Safari 15+
 
-## Deployment & Mainland China Access
+## Deployment
 
-### Architecture
+All deployments are static and serve the same `dist/` output. No server-side
+function, API, database, or upload service is required.
 
-Three entry points serve the same `dist/` build output:
-
-```text
-海外用户        -> Vercel (https://jxr2hdrjpg-web-app.vercel.app, primary)
-海外/其他用户   -> Cloudflare Pages Git (https://jxr2hdrjpg-web-app.autoai233.workers.dev, auto-builds on push; DNS-polluted in mainland China — DoH required there)
-中国大陆用户    -> Cloudflare Pages Direct (https://jxr2hdrjpg-web-app-direct.pages.dev, measured reachable; not a mainland CDN) -> 国内 CDN -> 国内对象存储/静态站点源站 (future, requires ICP filing)
-```
-
-The Vercel entry is the primary production URL and preview environment. The
-free Cloudflare Pages entries serve as reachability backup/mirror (measured
-2026-08-06/07 on a mainland network: Pages 9/9 reachable via LAX/HKG PoPs,
-Vercel fluctuating). A mainland China entry behind a China-reachable static
-CDN/origin (Tencent Cloud COS+CDN, Aliyun OSS+CDN, Huawei OBS+CDN, or EdgeOne)
-with a custom domain and ICP filing remains a future option. See
-`docs/mainland-access-acceleration-plan.md` for the full execution plan,
-`docs/cloudflare-pages-experience.md` for measured experience/lessons, and
-`docs/deployment-plan.md` for the Vercel deployment record.
-
-### Deployment flow
-
-Build once, publish the same output to all platforms:
+### Build and verify locally
 
 ```powershell
 npm ci
-npm run build          # produces dist/ (index.html, assets/, converter.js, converter.wasm, _headers)
-npx vercel build --prod --yes
-npx vercel deploy --prebuilt --prod --yes     # Vercel (or push to main → auto-build)
-wrangler pages deploy dist --branch main      # Cloudflare Pages Direct Upload
-# or push to main → Cloudflare Pages Git integration builds automatically (npm run build, output dist)
-# upload dist/ to the mainland origin bucket, then refresh index.html,
-# converter.js and converter.wasm in the CDN console
+npm run build
+npm run preview
 ```
 
-`scripts/deploy-pages.ps1` automates the Direct Upload flow (build → deploy →
-60s propagation wait → HTTP/WASM hash/magic-number verification).
+The build must contain `dist/index.html`, `dist/assets/`, `dist/converter.js`,
+`dist/converter.wasm`, and `dist/_headers`. Before publishing, open the preview,
+add a real `.jxr` file, complete one conversion, and confirm that the downloaded
+file starts with the JPEG magic bytes `FF D8`.
+
+If C/C++ or WASM sources changed, run `wasm/build.bat` on Windows or
+`wasm/build.sh` on Linux/macOS before `npm run build`, then commit the regenerated
+`public/converter.js` and `public/converter.wasm`.
+
+### Deploy to Vercel
+
+The current production project is connected to GitHub. A push to `main` builds
+and deploys automatically using Vercel's project settings.
+
+To connect a fork or a new project:
+
+1. Import the repository in the Vercel dashboard or run `npx vercel link`.
+2. Use the Vite framework preset, `npm run build` as the build command, and
+  `dist` as the output directory.
+3. Keep `vercel.json` in the repository so the runtime files receive the
+  intended cache headers.
+4. Connect the production branch to `main`, then deploy by pushing a commit.
+
+For an authenticated manual production deployment from this checkout:
+
+```powershell
+npx vercel link
+npx vercel build --prod --yes
+npx vercel deploy --prebuilt --prod --yes
+```
+
+The manual prebuilt flow is useful for recovery or controlled releases; normal
+releases should use one path only, preferably the existing Git integration.
+
+### Deploy to Cloudflare Pages with Git
+
+Git integration provides automatic builds after each push:
+
+1. In Cloudflare Dashboard, open **Workers & Pages** and create a Pages project
+  by connecting GitHub. GitHub App authorization must be completed in the
+  browser.
+2. Select this repository and configure the project as follows:
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Framework preset | Vite |
+| Build command | `npm run build` |
+| Build output directory | `dist` |
+| Root directory | repository root |
+| Functions / environment variables | not required |
+
+3. Deploy once and wait 60-120 seconds before verification. Subsequent pushes
+  to `main` trigger production builds automatically.
+
+`public/_headers` is copied to `dist/_headers` by Vite and applies the Pages
+cache policy. The current Git-integrated project is
+`jxr2hdrjpg-web-app.autoai233.workers.dev`; this `workers.dev` hostname is
+DNS-polluted on tested mainland China networks, so it is not the mainland
+sharing URL. Bind a custom domain if the Git-integrated deployment needs a
+stable public hostname there.
+
+Cloudflare does not allow an existing Direct Upload project to be converted to
+Git integration. Create a separate project when changing deployment modes.
+
+### Deploy to Cloudflare Pages with Direct Upload
+
+Direct Upload publishes an already-built `dist/` directory and is used for the
+`jxr2hdrjpg-web-app-direct.pages.dev` mirror.
+
+First-time setup:
+
+```powershell
+npx wrangler login
+npm ci
+npm run build
+npx wrangler pages project create jxr2hdrjpg-web-app-direct
+npx wrangler pages deploy dist --project-name jxr2hdrjpg-web-app-direct --branch main
+```
+
+For later releases on Windows, use the verified deployment script:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/deploy-pages.ps1
+```
+
+The script builds, uploads, waits 60 seconds for edge propagation, checks the
+main runtime URLs, and compares the local and remote WASM hash and magic bytes.
+On Linux/macOS, run the equivalent commands directly:
+
+```bash
+npm ci
+npm run build
+npx wrangler pages deploy dist --project-name jxr2hdrjpg-web-app-direct --branch main
+```
+
+### Post-deployment verification
+
+For every production release:
+
+1. Confirm `/`, `/index.html`, `/converter.js`, and `/converter.wasm` return
+  HTTP 200; the WASM response must use `Content-Type: application/wasm`.
+2. Confirm the remote WASM SHA-256 matches `dist/converter.wasm` and begins with
+  `00 61 73 6D`.
+3. Open the deployed app with an empty queue and verify that `converter.js` and
+  `converter.wasm` are not requested until the first file is added.
+4. Convert a real JXR file, check the browser console, and verify there are no
+  file-upload requests.
 
 ### Cache strategy
 
-Configured in `vercel.json` (Vercel) and must be mirrored in the mainland CDN
-console (cannot be set via `vercel.json`):
+The policy is configured in `vercel.json` for Vercel and `public/_headers` for
+Cloudflare Pages:
 
 | Path | Cache-Control | Reason |
 | --- | --- | --- |
@@ -186,14 +268,35 @@ opening the page without selecting files only fetches the small JS/CSS
 bundle. `isReady` in `useConversion` still guards conversion until WASM is
 initialised.
 
+### Entry points and mainland China access
+
+| Entry | Release mode | Intended use |
+| --- | --- | --- |
+| `https://jxr2hdrjpg-web-app.vercel.app` | Vercel Git integration | Primary global production |
+| `https://jxr2hdrjpg-web-app-direct.pages.dev` | Cloudflare Direct Upload | Free reachability mirror; measured accessible from mainland China |
+| `https://jxr2hdrjpg-web-app.autoai233.workers.dev` | Cloudflare Git integration | Automatic-build deployment; tested through VPN/secure DNS because ordinary mainland DNS may be polluted |
+
+The free Cloudflare deployment is not a mainland CDN: it has no mainland PoPs
+or SLA, and routing varies by ISP and time. Tests on 2026-08-06/07 observed
+Cloudflare Pages through LAX/HKG while Vercel availability fluctuated sharply.
+These are point-in-time measurements, not a nationwide guarantee. This project
+only aims to verify free online deployment for an individual developer; it does
+not target a nationwide availability SLA. Based on successful mainland access,
+the project will not add a paid custom domain or pursue a mainland CDN/ICP path.
+
+See [Cloudflare deployment experience](docs/cloudflare-pages-experience.md),
+[Cloudflare execution record](docs/cloudflare-pages-deployment-plan.md), and
+[mainland access research](docs/mainland-access-research.md) for the evidence
+and historical alternatives.
+
 ### Rollback
 
-- Mainland CDN issues: keep the Vercel deployment untouched, pause or remove
-  the `cn.` DNS record, roll the CDN back to the previous `dist` or purge
-  stale cache.
-- Bad code/WASM release: restore the previous READY deployment in the Vercel
-  console and upload the matching `dist` to the mainland origin, then purge
-  `index.html`, `converter.js`, `converter.wasm` from the CDN cache.
+- Vercel: restore the previous READY production deployment in the dashboard.
+- Cloudflare Git: roll back to the previous successful deployment in **Workers
+  & Pages > Deployments**.
+- Cloudflare Direct: redeploy the previously verified `dist/` output.
+- After a JS/WASM rollback, purge `index.html`, `converter.js`, and
+  `converter.wasm` so matching runtime files are served together.
 
 ## License
 

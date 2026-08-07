@@ -11,10 +11,11 @@ The application is client-only: files are processed in the browser by a Web Work
 - The WASM runtime is built locally and present in `public/`.
 - The frontend production build passes.
 - The real screenshot JXR passes local metadata parsing and conversion.
-- The Vercel production deployment is `READY`.
-- Production HTTP/browser verification is pending from this machine because both IPv4 and IPv6 connections to the Vercel deployment domains time out. This is a network access limitation, not a Vercel build failure.
+- The Vercel production deployment is `READY` at `https://jxr2hdrjpg-web-app.vercel.app` and is connected to GitHub; pushes to `main` trigger automatic builds.
+- Production browser verification has succeeded during reachable samples, including a real JXR conversion. Mainland reachability still fluctuates sharply: repeated curl samples have timed out while browser samples on the same network have sometimes succeeded. This is a network-path limitation, not a Vercel build failure.
+- Cloudflare Pages Direct Upload and Git-integrated deployments now exist as additional entries. See `docs/cloudflare-pages-deployment-plan.md` and `docs/cloudflare-pages-experience.md` for their URLs, verification results, and DNS limitations.
 
-The deployment is considered functionally verified locally and published to Vercel. Complete online acceptance requires opening the URL from a network that can reach Vercel and repeating the JXR test.
+The application is functionally verified locally and online. Release acceptance should still include a reachable-network HTTP check and one real conversion because Vercel availability from mainland China is not stable.
 
 ## Two-phase execution plan
 
@@ -225,10 +226,9 @@ measured first, then targeted changes were applied and re-verified.
   is why the deployment succeeded). Run the acceptance from a network that
   can reach Vercel, and from the mainland entry once it exists.
 
-### Prerequisites to finish the mainland entry (needs user input)
+### Formal mainland CDN entry (closed by scope decision)
 
-Per plan section 11, the following are blocked on the user and cannot be
-completed without them:
+The original plan identified the following prerequisites:
 
 1. Target cloud vendor: Tencent Cloud / Aliyun / Huawei Cloud / other.
 2. A production custom domain, e.g. `cn.example.com`.
@@ -237,8 +237,12 @@ completed without them:
 4. Whether to use an independent `cn.` subdomain or geo DNS split later.
 5. Approval to keep `vercel.json`, deploy scripts and this doc in the repo.
 
-Until these are provided, the mainland entry cannot be provisioned; the
-Vercel entry remains the only production entry.
+On 2026-08-07 the user closed this path: successful mainland access to the
+free Cloudflare Pages deployment satisfies the individual-developer deployment
+goal. No custom domain will be purchased or bound, and no mainland CDN,
+object-storage origin, or ICP work will be pursued. Vercel remains the primary
+production entry, while the verified Cloudflare Pages Direct URL remains a
+free reachability mirror rather than a mainland CDN.
 
 ## WASM init race fix — execution record (2026-08-05)
 

@@ -104,12 +104,14 @@ wrangler pages deploy dist --branch main         # 一条命令上传
 - page.evaluate 内嵌长轮询与 Playwright evaluate 队列冲突会卡死 → 用单轮短轮询或 waitForFunction。
 - page.route 能拦截 worker 的 fetch（可模拟 init 失败/慢网络）。
 
-## 10. 待办/未完成项
+## 10. 最终状态与范围决策
 
-- 联通/移动 + 晚高峰补测（需用户设备）；"运营商差异大则不做单一默认入口"规则未验证。
-- 决定是否绑定自有域名（免费）替代 workers.dev 分享链接。
-- 决定 GHA 监控去留（当前已启用）。
-- Git 集成项目完整验收（WASM 哈希/魔数/`_headers`）需在可达网络（开 DoH 的浏览器）执行。
+- Git 集成项目已在 VPN/安全 DNS 浏览器路径完成完整验收：关键路径 200、缓存头正确、WASM 哈希和魔数一致、真实 JXR 转换达到 `Done`。
+- 不执行联通/移动及晚高峰补测：项目目标是个人开发者免费在线部署验证，不是全国网络质量或商业 SLA 测试。
+- 不购买或绑定自定义域名，避免额外成本；普通大陆 DNS 下继续优先分享 Direct 项目的 `pages.dev` 链接。
+- 不推进大陆 CDN、对象存储和 ICP：已有大陆网络实际访问结果已满足本项目目标。
+
+GHA 海外视角探测继续启用；Direct Upload 脚本、缓存头、懒加载以及 Direct/Git 两个入口的真实转换验收均已通过。当前无部署待办。
 
 ## 11. 回滚与安全底线
 
